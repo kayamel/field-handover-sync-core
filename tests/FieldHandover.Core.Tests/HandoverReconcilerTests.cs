@@ -30,6 +30,28 @@ public class HandoverReconcilerTests
         Ev("b", Dev2, HandoverEventType.CheckOut, 2, Ayse)]);
 
     [Fact]
+    public void SecondConflictAfterResolutionAllowsSelectingCurrentHolder()
+    {
+        _r.Reconcile([
+            Ev("a", Dev1, HandoverEventType.CheckOut, 1, "PERS-102"),
+            Ev("b", Dev2, HandoverEventType.CheckOut, 2, "PERS-205")]);
+        Assert.Equal(EquipmentState.ConflictPending, Snap.State);
+
+        _r.Reconcile([By("SUP-01", "r1", HandoverEventType.ConflictResolved, 3, "a")]);
+        Assert.Equal(EquipmentState.CheckedOut, Snap.State);
+        Assert.Equal("PERS-102", Snap.CurrentHolderId);
+
+        _r.Reconcile([Ev("c", "DEV-FIELD-03", HandoverEventType.CheckOut, 4, "PERS-308")]);
+        Assert.Equal(EquipmentState.ConflictPending, Snap.State);
+        Assert.Equal("a", Snap.ActiveConflict!.PrimaryEvent.EventId);
+
+        _r.Reconcile([By("SUP-01", "r2", HandoverEventType.ConflictResolved, 5, "a")]);
+        Assert.Equal(EquipmentState.CheckedOut, Snap.State);
+        Assert.Equal("PERS-102", Snap.CurrentHolderId);
+        Assert.All(new[] { "a", "b", "c", "r1", "r2" }, id => Assert.NotNull(_store.GetEvent(id)));
+    }
+
+    [Fact]
     public void OutOfOrderBatchIsSortedByTime()
     {
         _r.Reconcile([Ev("b", Dev1, HandoverEventType.Return, 2), Ev("a", Dev1, HandoverEventType.CheckOut, 1, Ali)]);

@@ -5,5 +5,6 @@ public record EquipmentSnapshot(
     EquipmentState State,
     string? CurrentHolderId,
     string? LastEventId,
+    string? ActiveCheckoutEventId,
     ConflictCase? ActiveConflict,
     DateTime UpdatedAtUtc);

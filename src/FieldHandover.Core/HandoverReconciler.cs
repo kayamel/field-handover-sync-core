@@ -25,15 +25,15 @@ public class HandoverReconciler(IHandoverEventStore store, IReadOnlySet<string> 
     private void Apply(HandoverEvent e)
     {
         var snap = store.GetSnapshot(e.EquipmentId)
-            ?? new EquipmentSnapshot(e.EquipmentId, EquipmentState.Available, null, null, null, e.OccurredAtUtc);
+            ?? new EquipmentSnapshot(e.EquipmentId, EquipmentState.Available, null, null, null, null, e.OccurredAtUtc);
 
         var next = (snap.State, e.Type) switch
         {
             (EquipmentState.Available, HandoverEventType.CheckOut) =>
-                snap with { State = EquipmentState.CheckedOut, CurrentHolderId = e.RecipientId },
+                snap with { State = EquipmentState.CheckedOut, CurrentHolderId = e.RecipientId, ActiveCheckoutEventId = e.EventId },
 
             (EquipmentState.CheckedOut, HandoverEventType.Return) =>
-                snap with { State = EquipmentState.Available, CurrentHolderId = null },
+                snap with { State = EquipmentState.Available, CurrentHolderId = null, ActiveCheckoutEventId = null },
 
             (EquipmentState.CheckedOut, HandoverEventType.CheckOut) => CheckOutWhileCheckedOut(snap, e),
 
@@ -67,7 +67,7 @@ public class HandoverReconciler(IHandoverEventStore store, IReadOnlySet<string> 
     // Aynı cihaz + aynı alıcı: çift barkod okutma, yok sayılır. Diğer her durum zimmet çakışmasıdır.
     private EquipmentSnapshot? CheckOutWhileCheckedOut(EquipmentSnapshot snap, HandoverEvent e)
     {
-        var primary = store.GetEvent(snap.LastEventId!)!;
+        var primary = store.GetEvent(snap.ActiveCheckoutEventId!)!;
         if (primary.DeviceId == e.DeviceId && primary.RecipientId == e.RecipientId) return null;
 
         return snap with
@@ -84,7 +84,7 @@ public class HandoverReconciler(IHandoverEventStore store, IReadOnlySet<string> 
             throw new UnauthorizedResolutionException($"{e.OperatorId} çakışmayı çözmeye yetkili değil.");
 
         if (e.WinningEventId is null)
-            return snap with { State = EquipmentState.Available, CurrentHolderId = null, ActiveConflict = null };
+            return snap with { State = EquipmentState.Available, CurrentHolderId = null, ActiveCheckoutEventId = null, ActiveConflict = null };
 
         var c = snap.ActiveConflict!;
         var winner = c.ConflictingEvents.Prepend(c.PrimaryEvent)
@@ -92,6 +92,6 @@ public class HandoverReconciler(IHandoverEventStore store, IReadOnlySet<string> 
 
         return winner is null
             ? null
-            : snap with { State = EquipmentState.CheckedOut, CurrentHolderId = winner.RecipientId, ActiveConflict = null };
+            : snap with { State = EquipmentState.CheckedOut, CurrentHolderId = winner.RecipientId, ActiveCheckoutEventId = winner.EventId, ActiveConflict = null };
     }
 }
