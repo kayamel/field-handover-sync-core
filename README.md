@@ -1,6 +1,8 @@
+English | [Türkçe](README.tr.md)
+
 # FieldHandover.Core
 
-Offline-first equipment handover reconciliation library for .NET 8.
+Offline-first equipment handover reconciliation library for .NET 10.
 
 ## Problem & Design Rationale
 
