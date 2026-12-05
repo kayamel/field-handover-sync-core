@@ -94,6 +94,18 @@ public class HandoverReconcilerTests
     }
 
     [Fact]
+    public void ReturnFromMaintenanceRejectedOutsideMaintenance()
+    {
+        _r.Reconcile([Ev("a", Dev1, HandoverEventType.CheckOut, 1, Ali)]);
+        Assert.Throws<HandoverDomainException>(() => _r.Reconcile([By("SUP-01", "m1", HandoverEventType.ReturnFromMaintenance, 2)]));
+        Assert.Equal(EquipmentState.CheckedOut, Snap.State);
+
+        _r.Reconcile([Ev("b", Dev2, HandoverEventType.CheckOut, 3, Ayse)]);
+        Assert.Throws<HandoverDomainException>(() => _r.Reconcile([By("SUP-01", "m2", HandoverEventType.ReturnFromMaintenance, 4)]));
+        Assert.Equal(EquipmentState.ConflictPending, Snap.State);
+    }
+
+    [Fact]
     public void MaintenanceRejectsCheckOutAndReturn()
     {
         _r.Reconcile([By("SUP-01", "m1", HandoverEventType.SendToMaintenance, 1)]);

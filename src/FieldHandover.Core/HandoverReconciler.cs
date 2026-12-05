@@ -51,6 +51,9 @@ public class HandoverReconciler(IHandoverEventStore store, IReadOnlySet<string> 
             (EquipmentState.Maintenance, HandoverEventType.ReturnFromMaintenance) =>
                 snap with { State = EquipmentState.Available },
 
+            (_, HandoverEventType.ReturnFromMaintenance) =>
+                throw new HandoverDomainException($"{e.EquipmentId} {snap.State} durumunda bakımdan dönüş kabul edilmez."),
+
             (EquipmentState.Maintenance, HandoverEventType.CheckOut or HandoverEventType.Return) =>
                 throw new HandoverDomainException($"{e.EquipmentId} bakımda; {e.Type} kabul edilmez."),
 
