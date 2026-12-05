@@ -1,13 +1,24 @@
 namespace FieldHandover.Core;
 
-public class HandoverReconciler(IHandoverEventStore store)
+public class HandoverDomainException(string message) : Exception(message);
+
+public class UnauthorizedResolutionException(string message) : HandoverDomainException(message);
+
+public class HandoverReconciler(IHandoverEventStore store, IReadOnlySet<string> authorizedResolverIds)
 {
     public void Reconcile(IEnumerable<HandoverEvent> batch)
     {
-        foreach (var e in batch.OrderBy(x => x.OccurredAtUtc).ThenBy(x => x.EventId, StringComparer.Ordinal))
+        var ordered = batch.OrderBy(x => x.OccurredAtUtc).ThenBy(x => x.EventId, StringComparer.Ordinal).ToList();
+
+        lock (store)
         {
-            if (!store.TryAdd(e)) continue;
-            Apply(e);
+            foreach (var e in ordered)
+            {
+                if (store.GetEvent(e.EventId) is not null) continue;
+                Apply(e);
+                // Reddedilen olay (istisna) kaydedilmez; düzeltilip yeniden gönderilebilir.
+                store.TryAdd(e);
+            }
         }
     }
 
@@ -24,19 +35,24 @@ public class HandoverReconciler(IHandoverEventStore store)
             (EquipmentState.CheckedOut, HandoverEventType.Return) =>
                 snap with { State = EquipmentState.Available, CurrentHolderId = null },
 
-            // Aynı cihazdan tekrar CheckOut çakışma değil, yok sayılır.
-            (EquipmentState.CheckedOut, HandoverEventType.CheckOut) when store.GetEvent(snap.LastEventId!)!.DeviceId != e.DeviceId =>
-                snap with
-                {
-                    State = EquipmentState.ConflictPending,
-                    CurrentHolderId = null,
-                    ActiveConflict = new ConflictCase(e.EquipmentId, store.GetEvent(snap.LastEventId!)!, [e], e.OccurredAtUtc),
-                },
+            (EquipmentState.CheckedOut, HandoverEventType.CheckOut) => CheckOutWhileCheckedOut(snap, e),
 
             (EquipmentState.ConflictPending, HandoverEventType.CheckOut or HandoverEventType.Return) =>
                 snap with { ActiveConflict = snap.ActiveConflict! with { ConflictingEvents = [.. snap.ActiveConflict.ConflictingEvents, e] } },
 
             (EquipmentState.ConflictPending, HandoverEventType.ConflictResolved) => Resolve(snap, e),
+
+            (EquipmentState.Available, HandoverEventType.SendToMaintenance) =>
+                snap with { State = EquipmentState.Maintenance },
+
+            (EquipmentState.CheckedOut or EquipmentState.ConflictPending, HandoverEventType.SendToMaintenance) =>
+                throw new HandoverDomainException($"{e.EquipmentId} {snap.State} durumunda bakıma alınamaz."),
+
+            (EquipmentState.Maintenance, HandoverEventType.ReturnFromMaintenance) =>
+                snap with { State = EquipmentState.Available },
+
+            (EquipmentState.Maintenance, HandoverEventType.CheckOut or HandoverEventType.Return) =>
+                throw new HandoverDomainException($"{e.EquipmentId} bakımda; {e.Type} kabul edilmez."),
 
             _ => null,
         };
@@ -45,9 +61,25 @@ public class HandoverReconciler(IHandoverEventStore store)
         store.SaveSnapshot(next with { LastEventId = e.EventId, UpdatedAtUtc = e.OccurredAtUtc });
     }
 
-    // Yetkili operatör doğrulaması kapsam dışı: ConflictResolved olayını gönderen operatöre güvenilir.
-    private static EquipmentSnapshot? Resolve(EquipmentSnapshot snap, HandoverEvent e)
+    // Aynı cihaz + aynı alıcı: çift barkod okutma, yok sayılır. Diğer her durum zimmet çakışmasıdır.
+    private EquipmentSnapshot? CheckOutWhileCheckedOut(EquipmentSnapshot snap, HandoverEvent e)
     {
+        var primary = store.GetEvent(snap.LastEventId!)!;
+        if (primary.DeviceId == e.DeviceId && primary.RecipientId == e.RecipientId) return null;
+
+        return snap with
+        {
+            State = EquipmentState.ConflictPending,
+            CurrentHolderId = null,
+            ActiveConflict = new ConflictCase(e.EquipmentId, primary, [e], e.OccurredAtUtc),
+        };
+    }
+
+    private EquipmentSnapshot? Resolve(EquipmentSnapshot snap, HandoverEvent e)
+    {
+        if (!authorizedResolverIds.Contains(e.OperatorId))
+            throw new UnauthorizedResolutionException($"{e.OperatorId} çakışmayı çözmeye yetkili değil.");
+
         if (e.WinningEventId is null)
             return snap with { State = EquipmentState.Available, CurrentHolderId = null, ActiveConflict = null };
 

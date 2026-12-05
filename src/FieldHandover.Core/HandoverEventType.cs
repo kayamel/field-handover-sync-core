@@ -1,3 +1,3 @@
 namespace FieldHandover.Core;
 
-public enum HandoverEventType { CheckOut, Return, ConflictResolved }
+public enum HandoverEventType { CheckOut, Return, ConflictResolved, SendToMaintenance, ReturnFromMaintenance }
