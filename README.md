@@ -19,6 +19,20 @@ This library avoids overwriting:
 
 The decision about who holds the equipment is made by a person, not by timestamp order.
 
+Data protection between two offline devices comes from the append-only event log: both contradicting check-out records are stored, the state is locked at `ConflictPending`, and the resolution is appended as a separate `ConflictResolved` event. The in-process lock (see Reconciliation & Conflict Rules, Concurrency) is a different, narrower mechanism. It only serializes parallel sync requests that reach the same server memory and plays no part in resolving conflicts between devices.
+
+## Example Trace
+
+Equipment `EQ-VHF-014`, two field devices that synced independently.
+
+| # | Source | Event | Resulting state | Log |
+|---|---|---|---|---|
+| 1 | DEV-FIELD-01 | CheckOut to PERS-102 | `CheckedOut` (PERS-102) | event 1 stored |
+| 2 | DEV-FIELD-02 (was offline) | CheckOut to PERS-205 | `ConflictPending` | events 1 and 2 both kept in the `ConflictCase`; nothing overwritten |
+| 3 | DEV-FIELD-02 | Return | `ConflictPending` (unchanged) | appended to the active conflict |
+| 4 | SUP-01 | ConflictResolved, winner = event 1 | `CheckedOut` (PERS-102) | events 1, 2 and 3 remain in the history; the resolution is appended as event 4 |
+
+
 ## State Machine
 
 States: `Available`, `CheckedOut`, `ConflictPending`, `Maintenance`. A new equipment record starts as `Available`.
@@ -53,7 +67,7 @@ Any combination not listed is ignored without changing state. A `ConflictResolve
 - Same device, different recipient: a check-out from the same `DeviceId` for a different `RecipientId` is a conflicting assignment and moves the equipment to `ConflictPending`.
 - Different device: a check-out from another `DeviceId` always conflicts while the equipment is `CheckedOut`.
 - Resolution: a `ConflictResolved` event is accepted only if `OperatorId` is in the set of authorized IDs passed to `HandoverReconciler`. Otherwise `UnauthorizedResolutionException` is thrown and the conflict remains open.
-- Concurrency: the store and `Reconcile` lock on the store instance, so a batch is applied atomically with respect to other threads.
+- Concurrency (in-process only): the store and `Reconcile` lock on the store instance, so a batch is applied atomically with respect to other threads in the same process. This does not reconcile devices with each other; that is the event log's job (see Problem & Design Rationale).
 
 ## Running Tests
 
