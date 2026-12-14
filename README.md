@@ -1,4 +1,4 @@
-English | [Türkçe](README.tr.md)
+﻿English | [TÃ¼rkÃ§e](README.tr.md)
 
 # FieldHandover.Core
 

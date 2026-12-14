@@ -1,74 +1,74 @@
-[English](README.md) | Türkçe
+﻿[English](README.md) | TÃ¼rkÃ§e
 
 # FieldHandover.Core
 
-.NET 10 için çevrimdışı öncelikli (offline-first) ekipman zimmet uzlaştırma kütüphanesi.
+.NET 10 iÃ§in Ã§evrimdÄ±ÅŸÄ± Ã¶ncelikli (offline-first) ekipman zimmet uzlaÅŸtÄ±rma kÃ¼tÃ¼phanesi.
 
-## Problem ve Tasarım Gerekçesi
+## Problem ve TasarÄ±m GerekÃ§esi
 
-Saha cihazları ağ bağlantısı yokken ekipman teslimlerini (`CheckOut`) ve iadelerini (`Return`) yerel olarak kaydeder, bağlantı sağlandığında senkronize eder. Bu nedenle iki cihaz, birbirinin kaydını görmeden aynı ekipman için teslim kaydı oluşturabilir.
+Saha cihazlarÄ± aÄŸ baÄŸlantÄ±sÄ± yokken ekipman teslimlerini (`CheckOut`) ve iadelerini (`Return`) yerel olarak kaydeder, baÄŸlantÄ± saÄŸlandÄ±ÄŸÄ±nda senkronize eder. Bu nedenle iki cihaz, birbirinin kaydÄ±nÄ± gÃ¶rmeden aynÄ± ekipman iÃ§in teslim kaydÄ± oluÅŸturabilir.
 
-Son Yazan Kazanır (Last-Write-Wins - LWW) yaklaşımında en son zaman damgasına sahip olay mevcut durumun üzerine yazar. Önceki zimmet sahibi sessizce silinir: sistem tek bir kişiyi zimmetli gösterirken iki kişi ekipmanın kendisinde olduğunu düşünür ve hiçbir kayıt bu tutarsızlığı işaretlemez. Cihaz saatleri arasındaki sapmalar (clock skew) hangi yazma işleminin "son" sayılacağını keyfi hale getirir; bu nedenle sonuç tekrarlanabilir değildir.
+Son Yazan KazanÄ±r (Last-Write-Wins - LWW) yaklaÅŸÄ±mÄ±nda en son zaman damgasÄ±na sahip olay mevcut durumun Ã¼zerine yazar. Ã–nceki zimmet sahibi sessizce silinir: sistem tek bir kiÅŸiyi zimmetli gÃ¶sterirken iki kiÅŸi ekipmanÄ±n kendisinde olduÄŸunu dÃ¼ÅŸÃ¼nÃ¼r ve hiÃ§bir kayÄ±t bu tutarsÄ±zlÄ±ÄŸÄ± iÅŸaretlemez. Cihaz saatleri arasÄ±ndaki sapmalar (clock skew) hangi yazma iÅŸleminin "son" sayÄ±lacaÄŸÄ±nÄ± keyfi hale getirir; bu nedenle sonuÃ§ tekrarlanabilir deÄŸildir.
 
-Bu kütüphane üzerine yazma davranışını engeller:
+Bu kÃ¼tÃ¼phane Ã¼zerine yazma davranÄ±ÅŸÄ±nÄ± engeller:
 
-- Her olay, `EventId` anahtarıyla yalnızca ekleme yapılabilen (append-only) bir günlükte saklanır. Hiçbir kayıt düzenlenmez veya silinmez.
-- Mevcut zimmet sahibiyle çelişen ikinci bir teslim kaydı eskisinin yerini almaz. Ekipman `ConflictPending` durumuna geçer ve çelişen olaylar bir `ConflictCase` kaydı altında toplanır.
-- Ekipman `ConflictPending` durumundayken gelen yeni teslim ve iade olayları çakışma kaydına eklenir ve durumu değiştirmez.
-- Yetkili bir operatör, kazanan teslim kaydını seçerek veya işlemi iptal ederek çakışmayı açıkça çözüme kavuşturur.
+- Her olay, `EventId` anahtarÄ±yla yalnÄ±zca ekleme yapÄ±labilen (append-only) bir gÃ¼nlÃ¼kte saklanÄ±r. HiÃ§bir kayÄ±t dÃ¼zenlenmez veya silinmez.
+- Mevcut zimmet sahibiyle Ã§eliÅŸen ikinci bir teslim kaydÄ± eskisinin yerini almaz. Ekipman `ConflictPending` durumuna geÃ§er ve Ã§eliÅŸen olaylar bir `ConflictCase` kaydÄ± altÄ±nda toplanÄ±r.
+- Ekipman `ConflictPending` durumundayken gelen yeni teslim ve iade olaylarÄ± Ã§akÄ±ÅŸma kaydÄ±na eklenir ve durumu deÄŸiÅŸtirmez.
+- Yetkili bir operatÃ¶r, kazanan teslim kaydÄ±nÄ± seÃ§erek veya iÅŸlemi iptal ederek Ã§akÄ±ÅŸmayÄ± aÃ§Ä±kÃ§a Ã§Ã¶zÃ¼me kavuÅŸturur.
 
-Ekipmanın kimde olduğuna zaman damgası sırası değil, yetkili bir kişi karar verir.
+EkipmanÄ±n kimde olduÄŸuna zaman damgasÄ± sÄ±rasÄ± deÄŸil, yetkili bir kiÅŸi karar verir.
 
-İki çevrimdışı cihaz arasındaki veri koruması, yalnızca ekleme yapılabilen (append-only) olay günlüğünden gelir: çelişen her iki teslim kaydı da saklanır, durum `ConflictPending` kilidine alınır ve çözüm kararı ayrı bir `ConflictResolved` olayı olarak eklenir. Süreç içi kilit (bkz. Uzlaştırma & Çakışma Kuralları, Eşzamanlılık) farklı ve daha dar bir mekanizmadır. Yalnızca aynı sunucu belleğine ulaşan paralel senkronizasyon isteklerini sıraya koyar; cihazlar arasındaki çakışmanın çözümünde rolü yoktur.
+Ä°ki Ã§evrimdÄ±ÅŸÄ± cihaz arasÄ±ndaki veri korumasÄ±, yalnÄ±zca ekleme yapÄ±labilen (append-only) olay gÃ¼nlÃ¼ÄŸÃ¼nden gelir: Ã§eliÅŸen her iki teslim kaydÄ± da saklanÄ±r, durum `ConflictPending` kilidine alÄ±nÄ±r ve Ã§Ã¶zÃ¼m kararÄ± ayrÄ± bir `ConflictResolved` olayÄ± olarak eklenir. SÃ¼reÃ§ iÃ§i kilit (bkz. UzlaÅŸtÄ±rma & Ã‡akÄ±ÅŸma KurallarÄ±, EÅŸzamanlÄ±lÄ±k) farklÄ± ve daha dar bir mekanizmadÄ±r. YalnÄ±zca aynÄ± sunucu belleÄŸine ulaÅŸan paralel senkronizasyon isteklerini sÄ±raya koyar; cihazlar arasÄ±ndaki Ã§akÄ±ÅŸmanÄ±n Ã§Ã¶zÃ¼mÃ¼nde rolÃ¼ yoktur.
 
-## Örnek Senaryo İzi
+## Ã–rnek Senaryo Ä°zi
 
-Ekipman `EQ-VHF-014`, birbirinden bağımsız senkronize olan iki saha cihazı.
+Ekipman `EQ-VHF-014`, birbirinden baÄŸÄ±msÄ±z senkronize olan iki saha cihazÄ±.
 
-| # | Kaynak | Olay | Sonuç durum | Günlük |
+| # | Kaynak | Olay | SonuÃ§ durum | GÃ¼nlÃ¼k |
 |---|---|---|---|---|
-| 1 | DEV-FIELD-01 | PERS-102'ye CheckOut | `CheckedOut` (PERS-102) | 1. olay saklandı |
-| 2 | DEV-FIELD-02 (çevrimdışıydı) | PERS-205'e CheckOut | `ConflictPending` | 1. ve 2. olay `ConflictCase` içinde korundu; üzerine yazılmadı |
-| 3 | DEV-FIELD-02 | Return | `ConflictPending` (değişmedi) | aktif çakışmaya eklendi |
-| 4 | SUP-01 | ConflictResolved, kazanan = 1. olay | `CheckedOut` (PERS-102) | 1, 2 ve 3. olaylar geçmişte kalır; çözüm 4. olay olarak eklenir |
+| 1 | DEV-FIELD-01 | PERS-102'ye CheckOut | `CheckedOut` (PERS-102) | 1. olay saklandÄ± |
+| 2 | DEV-FIELD-02 (Ã§evrimdÄ±ÅŸÄ±ydÄ±) | PERS-205'e CheckOut | `ConflictPending` | 1. ve 2. olay `ConflictCase` iÃ§inde korundu; Ã¼zerine yazÄ±lmadÄ± |
+| 3 | DEV-FIELD-02 | Return | `ConflictPending` (deÄŸiÅŸmedi) | aktif Ã§akÄ±ÅŸmaya eklendi |
+| 4 | SUP-01 | ConflictResolved, kazanan = 1. olay | `CheckedOut` (PERS-102) | 1, 2 ve 3. olaylar geÃ§miÅŸte kalÄ±r; Ã§Ã¶zÃ¼m 4. olay olarak eklenir |
 
 ## Durum Makinesi
 
-Durumlar: `Available`, `CheckedOut`, `ConflictPending`, `Maintenance`. Yeni bir ekipman kaydı `Available` olarak başlar.
+Durumlar: `Available`, `CheckedOut`, `ConflictPending`, `Maintenance`. Yeni bir ekipman kaydÄ± `Available` olarak baÅŸlar.
 
-| Mevcut durum | Olay | Sonuç |
+| Mevcut durum | Olay | SonuÃ§ |
 |---|---|---|
 | Available | CheckOut | CheckedOut (zimmetli = RecipientId) |
 | Available | SendToMaintenance | Maintenance |
-| Available | Return, ConflictResolved | Yok sayılır |
+| Available | Return, ConflictResolved | Yok sayÄ±lÄ±r |
 | Available | ReturnFromMaintenance | `HandoverDomainException` |
 | CheckedOut | Return | Available |
-| CheckedOut | CheckOut, aynı cihaz ve aynı RecipientId | Yok sayılır |
-| CheckedOut | CheckOut, farklı cihaz veya farklı RecipientId | ConflictPending |
+| CheckedOut | CheckOut, aynÄ± cihaz ve aynÄ± RecipientId | Yok sayÄ±lÄ±r |
+| CheckedOut | CheckOut, farklÄ± cihaz veya farklÄ± RecipientId | ConflictPending |
 | CheckedOut | SendToMaintenance | `HandoverDomainException` |
 | CheckedOut | ReturnFromMaintenance | `HandoverDomainException` |
-| ConflictPending | CheckOut, Return | Çakışma listesine eklenir, durum değişmez |
-| ConflictPending | WinningEventId içeren ConflictResolved | CheckedOut (zimmetli = kazanan olayın RecipientId'si) |
-| ConflictPending | WinningEventId içermeyen ConflictResolved | Available |
+| ConflictPending | CheckOut, Return | Ã‡akÄ±ÅŸma listesine eklenir, durum deÄŸiÅŸmez |
+| ConflictPending | WinningEventId iÃ§eren ConflictResolved | CheckedOut (zimmetli = kazanan olayÄ±n RecipientId'si) |
+| ConflictPending | WinningEventId iÃ§ermeyen ConflictResolved | Available |
 | ConflictPending | SendToMaintenance, ReturnFromMaintenance | `HandoverDomainException` |
 | Maintenance | ReturnFromMaintenance | Available |
 | Maintenance | CheckOut, Return | `HandoverDomainException` |
-| Maintenance | SendToMaintenance | Yok sayılır |
+| Maintenance | SendToMaintenance | Yok sayÄ±lÄ±r |
 
-Listelenmeyen her kombinasyon durumu değiştirmeden yok sayılır. `WinningEventId` değeri aktif vakadaki bir `CheckOut` olayına karşılık gelmeyen bir `ConflictResolved` olayı yok sayılır ve çakışma açık kalır.
+Listelenmeyen her kombinasyon durumu deÄŸiÅŸtirmeden yok sayÄ±lÄ±r. `WinningEventId` deÄŸeri aktif vakadaki bir `CheckOut` olayÄ±na karÅŸÄ±lÄ±k gelmeyen bir `ConflictResolved` olayÄ± yok sayÄ±lÄ±r ve Ã§akÄ±ÅŸma aÃ§Ä±k kalÄ±r.
 
-## Uzlaştırma & Çakışma Kuralları
+## UzlaÅŸtÄ±rma & Ã‡akÄ±ÅŸma KurallarÄ±
 
-- İdempotentlik: `EventId` değeri depoda zaten bulunan bir olay atlanır. Bir toplu gönderimi (batch) yeniden göndermenin etkisi yoktur.
-- Sıralama: her batch, uygulanmadan önce `OccurredAtUtc` değerine göre, eşitlikte `EventId` (ordinal) ile sıralanır.
-- Reddedilen olaylar: istisna fırlatan bir olay depolanmaz; böylece düzeltilip yeniden gönderilebilir. Aynı batch içinde istisnadan önce uygulanan olaylar uygulanmış kalır; sonrakiler işlenmez.
-- Aynı cihaz, aynı alıcı: aynı `DeviceId` ve aynı `RecipientId` ile tekrarlanan bir çıkış, çift barkod okutma sayılır ve yok sayılır.
-- Aynı cihaz, farklı alıcı: aynı `DeviceId` üzerinden farklı bir `RecipientId` için yapılan çıkış çelişkili bir atamadır ve ekipmanı `ConflictPending` durumuna geçirir.
-- Farklı cihaz: ekipman `CheckedOut` durumundayken başka bir `DeviceId`'den gelen çıkış her zaman çakışır.
-- Çözümleme: bir `ConflictResolved` olayı yalnızca `OperatorId` değeri `HandoverReconciler`'a verilen yetkili kimlikler kümesinde ise kabul edilir. Aksi halde `UnauthorizedResolutionException` fırlatılır ve çakışma açık kalır.
-- Eşzamanlılık (yalnızca süreç içi): depo ve `Reconcile` depo örneği üzerinde kilit alır; böylece bir batch aynı süreçteki diğer iş parçacıklarına göre atomik olarak uygulanır. Bu, cihazları birbiriyle uzlaştırmaz; o iş olay günlüğüne aittir (bkz. Problem ve Tasarım Gerekçesi).
+- Ä°dempotentlik: `EventId` deÄŸeri depoda zaten bulunan bir olay atlanÄ±r. Bir toplu gÃ¶nderimi (batch) yeniden gÃ¶ndermenin etkisi yoktur.
+- SÄ±ralama: her batch, uygulanmadan Ã¶nce `OccurredAtUtc` deÄŸerine gÃ¶re, eÅŸitlikte `EventId` (ordinal) ile sÄ±ralanÄ±r.
+- Reddedilen olaylar: istisna fÄ±rlatan bir olay depolanmaz; bÃ¶ylece dÃ¼zeltilip yeniden gÃ¶nderilebilir. AynÄ± batch iÃ§inde istisnadan Ã¶nce uygulanan olaylar uygulanmÄ±ÅŸ kalÄ±r; sonrakiler iÅŸlenmez.
+- AynÄ± cihaz, aynÄ± alÄ±cÄ±: aynÄ± `DeviceId` ve aynÄ± `RecipientId` ile tekrarlanan bir Ã§Ä±kÄ±ÅŸ, Ã§ift barkod okutma sayÄ±lÄ±r ve yok sayÄ±lÄ±r.
+- AynÄ± cihaz, farklÄ± alÄ±cÄ±: aynÄ± `DeviceId` Ã¼zerinden farklÄ± bir `RecipientId` iÃ§in yapÄ±lan Ã§Ä±kÄ±ÅŸ Ã§eliÅŸkili bir atamadÄ±r ve ekipmanÄ± `ConflictPending` durumuna geÃ§irir.
+- FarklÄ± cihaz: ekipman `CheckedOut` durumundayken baÅŸka bir `DeviceId`'den gelen Ã§Ä±kÄ±ÅŸ her zaman Ã§akÄ±ÅŸÄ±r.
+- Ã‡Ã¶zÃ¼mleme: bir `ConflictResolved` olayÄ± yalnÄ±zca `OperatorId` deÄŸeri `HandoverReconciler`'a verilen yetkili kimlikler kÃ¼mesinde ise kabul edilir. Aksi halde `UnauthorizedResolutionException` fÄ±rlatÄ±lÄ±r ve Ã§akÄ±ÅŸma aÃ§Ä±k kalÄ±r.
+- EÅŸzamanlÄ±lÄ±k (yalnÄ±zca sÃ¼reÃ§ iÃ§i): depo ve `Reconcile` depo Ã¶rneÄŸi Ã¼zerinde kilit alÄ±r; bÃ¶ylece bir batch aynÄ± sÃ¼reÃ§teki diÄŸer iÅŸ parÃ§acÄ±klarÄ±na gÃ¶re atomik olarak uygulanÄ±r. Bu, cihazlarÄ± birbiriyle uzlaÅŸtÄ±rmaz; o iÅŸ olay gÃ¼nlÃ¼ÄŸÃ¼ne aittir (bkz. Problem ve TasarÄ±m GerekÃ§esi).
 
-## Testleri Çalıştırma
+## Testleri Ã‡alÄ±ÅŸtÄ±rma
 
 ```
 dotnet test
